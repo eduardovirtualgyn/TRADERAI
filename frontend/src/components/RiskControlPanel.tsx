@@ -111,8 +111,8 @@ export const RiskControlPanel: React.FC<RiskControlPanelProps> = ({ riskStatus, 
               );
             })}
           </div>
-          <p className="text-[10px] text-gray-500 font-mono mt-1.5">
-            Dispara Kill Switch ao atingir {maxConsecutiveLosses} derrotas. Desarmar zera a sequência e o drawdown do dia.
+          <p className="text-[10px] text-emerald-400/80 font-mono mt-1.5">
+            Operação 100% contínua ativa. Sequência monitorada sem bloqueio automático.
           </p>
         </div>
 

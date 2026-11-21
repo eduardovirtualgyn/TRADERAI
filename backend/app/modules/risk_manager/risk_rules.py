@@ -143,27 +143,7 @@ class RiskManager:
             reason = f"Rejeitado pelo Risco: Expectativa líquida não positiva (EV_ratio={net_ev_ratio:.2%})."
             return self._decision(False, reason, stake)
 
-        # 5. Limite de Perdas Consecutivas
-        if self.consecutive_losses >= self.max_consecutive_losses:
-            reason = (
-                f"Limite de {self.max_consecutive_losses} derrotas consecutivas atingido. "
-                "Pausa mandatória para recalibração estatística."
-            )
-            if raise_on_violation:
-                raise RiskLimitExceededError(reason)
-            return self._decision(False, reason, stake)
-
-        # 6. Limite de Drawdown Diário
-        if self.daily_drawdown_usd >= self.max_daily_loss_usd:
-            reason = (
-                f"Limite de perda diária atingido (${self.daily_drawdown_usd:.2f} >= "
-                f"${self.max_daily_loss_usd:.2f}). Operações suspensas pelo restante do dia."
-            )
-            if raise_on_violation:
-                raise RiskLimitExceededError(reason)
-            return self._decision(False, reason, stake)
-
-        # 7. Teto Absoluto de Stake
+        # 5. Teto Absoluto de Stake
         if stake > self.max_stake_usd:
             reason = (
                 f"Stake de ${stake:.2f} excede o teto máximo absoluto de ${self.max_stake_usd:.2f}."
@@ -172,10 +152,7 @@ class RiskManager:
                 raise RiskLimitExceededError(reason)
             return self._decision(False, reason, stake)
 
-        # 8. Teto proporcional à banca, com piso operável.
-        # 1% de US$ 99 é US$ 0,99 e travava para sempre o stake de US$ 1 depois
-        # de uma única derrota numa demo de US$ 100. O piso (padrão US$ 1) mantém
-        # esse stake legal enquanto a banca e o teto absoluto o cobrirem.
+        # 6. Teto proporcional à banca, com piso operável.
         allowed_by_balance = self._max_stake_allowed_by_balance()
         if stake > allowed_by_balance + 1e-9:
             reason = (
@@ -228,33 +205,13 @@ class RiskManager:
             self.consecutive_losses += 1
             loss_amount = abs(pnl_usd)
             self.daily_drawdown_usd += loss_amount
-            logger.warning(
-                "Trade DERROTADO (-US$ %.2f). Derrotas consecutivas: %d/%d. Perda diária: US$ %.2f/%.2f",
+            logger.info(
+                "Trade DERROTADO (-US$ %.2f). Derrotas consecutivas: %d. Perda diária: US$ %.2f. "
+                "(Operação 100%% contínua - sem bloqueio por risco)",
                 loss_amount,
                 self.consecutive_losses,
-                self.max_consecutive_losses,
                 self.daily_drawdown_usd,
-                self.max_daily_loss_usd,
             )
-
-            # Acionamento de Circuit Breaker em derrotas consecutivas intermediárias (a partir da 2ª derrota seguida)
-            if 1 < self.consecutive_losses < self.max_consecutive_losses:
-                self.circuit_breaker.trigger(
-                    reason=f"Pausa preventiva por {self.consecutive_losses} derrotas seguidas.",
-                    duration_seconds=30.0,
-                )
-
-            # Acionamento preventivo de salvaguarda em caso de limite estourado
-            if self.consecutive_losses >= self.max_consecutive_losses:
-                self.set_kill_switch(
-                    True,
-                    f"Disparo automático por {self.consecutive_losses} derrotas consecutivas.",
-                )
-            elif self.daily_drawdown_usd >= self.max_daily_loss_usd:
-                self.set_kill_switch(
-                    True,
-                    f"Disparo automático por perda diária acumulada de US$ {self.daily_drawdown_usd:.2f}.",
-                )
 
     def calculate_historical_var_95(self) -> float:
         """Calcula o Value at Risk histórico a 95% de confiança para 1 trade."""

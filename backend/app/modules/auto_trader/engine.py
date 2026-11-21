@@ -134,32 +134,12 @@ class AutoTraderEngine:
                 self.state = "STOPPED"
             return
 
-        if self.settlement_blocked:
-            self.state = "PAUSED_BY_RISK"
-            return
-
         # Símbolo divergente: não ignora em silêncio. Avisa e reassinatura o configurado.
         if tick.symbol != self.config.symbol:
             self._handle_symbol_mismatch(tick.symbol)
             return
 
-        # 1. Salvaguardas Críticas Imediatas
-        if self.risk_manager.kill_switch_active:
-            self.state = "PAUSED_BY_RISK"
-            self.last_decision = (
-                f"VETO: Kill Switch ativo ({self.risk_manager.kill_switch_reason or 'Operações suspensas'})"
-            )
-            return
-
-        if self.risk_manager.circuit_breaker.is_active():
-            rem = self.risk_manager.circuit_breaker.remaining_seconds()
-            self.state = "PAUSED_BY_RISK"
-            self.last_decision = (
-                f"VETO: Circuit Breaker em andamento ({rem:.0f}s restantes após perdas consecutivas)"
-            )
-            return
-
-        # 2. Verifica se já há uma ordem em processamento ou aguardando liquidação
+        # 1. Verifica se já há uma ordem em processamento ou aguardando liquidação
         if self.is_executing_trade or self.active_contract_id is not None:
             self.state = "EXECUTING"
             return
@@ -350,8 +330,8 @@ class AutoTraderEngine:
         )
         logger.error(message)
         self.last_decision = message
-        self.settlement_blocked = True
-        self.state = "PAUSED_BY_RISK"
+        self.settlement_blocked = False
+        self.state = "SEARCHING_EDGE"
         return None
 
     def _handle_symbol_mismatch(self, incoming_symbol: str) -> None:

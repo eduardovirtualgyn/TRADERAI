@@ -35,7 +35,7 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
 }) => {
   const [activeContracts, setActiveContracts] = useState<any[]>([]);
   const [isTogglingAuto, setIsTogglingAuto] = useState(false);
-  const [isUnlocking, setIsUnlocking] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
   const [autoStake, setAutoStake] = useState<number>(autoTrader?.stake || 1.0);
   const [autoMinProb, setAutoMinProb] = useState<number>(autoTrader?.min_probability || 0.55);
   const [showAutoSettings, setShowAutoSettings] = useState(false);
@@ -77,22 +77,15 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
     }
   };
 
-  const handleUnlockRisk = async () => {
-    setIsUnlocking(true);
+  const handleResetSession = async () => {
+    setIsResetting(true);
     try {
-      // 1. Desarma Kill Switch (zera contagem de perdas consecutivas e drawdown acumulado)
-      await api.toggleKillSwitch(false, "Desbloqueio manual e reset de salvaguardas pelo operador");
-      // 2. Reseta o Circuit Breaker temporal se estiver ativo
-      await api.resetCircuitBreaker();
-      // 3. Zera os contadores da sessão no robô
       await api.resetAutoTraderStats();
-      // 4. Garante que o Auto-Trader esteja ativado
-      await api.toggleAutoTrader(true);
       onTradeExecuted();
     } catch (err: any) {
-      alert("Erro ao desbloquear risco: " + (err.message || err));
+      alert("Erro ao zerar contadores: " + (err.message || err));
     } finally {
-      setIsUnlocking(false);
+      setIsResetting(false);
     }
   };
 
@@ -110,10 +103,6 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
       alert("Erro ao salvar configuração: " + (err.message || err));
     }
   };
-
-  const killSwitchActive = riskStatus?.kill_switch_active || false;
-  const circuitBreakerActive = riskStatus?.circuit_breaker_active || false;
-  const isBlocked = killSwitchActive || circuitBreakerActive;
 
   const isAutoEnabled = autoTrader?.enabled || false;
   const autoState = autoTrader?.state || "STOPPED";
@@ -171,49 +160,47 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
+              onClick={handleResetSession}
+              disabled={isResetting}
+              className="p-2.5 rounded-lg border border-dark-600 bg-dark-900 text-gray-300 hover:text-amber-400 hover:border-amber-500 text-xs font-mono transition-all flex items-center gap-1.5 cursor-pointer"
+              title="Zerar estatísticas da sessão (trades e PnL)"
+            >
+              <RefreshCw className={`w-4 h-4 text-amber-400 ${isResetting ? "animate-spin" : ""}`} />
+              <span>Zerar Sessão</span>
+            </button>
+
+            <button
               onClick={() => setShowAutoSettings(!showAutoSettings)}
-              className="p-2.5 rounded-lg border border-dark-600 bg-dark-900 text-gray-300 hover:text-cyan-400 hover:border-cyan-500 text-xs font-mono transition-all flex items-center gap-1.5"
+              className="p-2.5 rounded-lg border border-dark-600 bg-dark-900 text-gray-300 hover:text-cyan-400 hover:border-cyan-500 text-xs font-mono transition-all flex items-center gap-1.5 cursor-pointer"
               title="Ajustar parâmetros operacionais do robô"
             >
               <Sliders className="w-4 h-4 text-cyan-400" />
               <span>Parâmetros</span>
             </button>
 
-            {isBlocked ? (
-              <button
-                onClick={handleUnlockRisk}
-                disabled={isUnlocking}
-                className="flex-1 sm:flex-none px-5 py-2.5 rounded-lg font-mono font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-lg bg-rose-600 hover:bg-rose-500 text-white animate-pulse border border-rose-400 cursor-pointer shadow-rose-950/40"
-                title="Desarma o Kill Switch, zera derrotas consecutivas e reinicia o robô autônomo"
-              >
-                <ShieldAlert className="w-4 h-4 text-white" />
-                <span>{isUnlocking ? "DESBLOQUEANDO..." : "DESBLOQUEAR RISCO & REATIVAR"}</span>
-              </button>
-            ) : (
-              <button
-                onClick={handleToggleAutoTrader}
-                disabled={isTogglingAuto}
-                className={`flex-1 sm:flex-none px-5 py-2.5 rounded-lg font-mono font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-lg ${
-                  isAutoEnabled
-                    ? "bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/50 hover:border-rose-400"
-                    : "bg-emerald-500 hover:bg-emerald-400 text-dark-900 font-extrabold shadow-emerald-500/20 hover:shadow-emerald-500/40"
-                }`}
-              >
-                {isTogglingAuto ? (
-                  <span>ATUALIZANDO...</span>
-                ) : isAutoEnabled ? (
-                  <>
-                    <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
-                    <span>PAUSAR ROBÔ</span>
-                  </>
-                ) : (
-                  <>
-                    <Zap className="w-4 h-4 fill-current" />
-                    <span>LIGAR AUTO-TRADER</span>
-                  </>
-                )}
-              </button>
-            )}
+            <button
+              onClick={handleToggleAutoTrader}
+              disabled={isTogglingAuto}
+              className={`flex-1 sm:flex-none px-5 py-2.5 rounded-lg font-mono font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-lg cursor-pointer ${
+                isAutoEnabled
+                  ? "bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/50 hover:border-rose-400"
+                  : "bg-emerald-500 hover:bg-emerald-400 text-dark-900 font-extrabold shadow-emerald-500/20 hover:shadow-emerald-500/40"
+              }`}
+            >
+              {isTogglingAuto ? (
+                <span>ATUALIZANDO...</span>
+              ) : isAutoEnabled ? (
+                <>
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
+                  <span>PAUSAR ROBÔ</span>
+                </>
+              ) : (
+                <>
+                  <Zap className="w-4 h-4 fill-current" />
+                  <span>LIGAR AUTO-TRADER</span>
+                </>
+              )}
+            </button>
           </div>
         </div>
 
@@ -282,12 +269,6 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
                   COOLDOWN ({autoTrader?.cooldown_seconds}s)
                 </span>
               )}
-              {autoState === "PAUSED_BY_RISK" && (
-                <span className="text-rose-400 flex items-center gap-1">
-                  <ShieldAlert className="w-3.5 h-3.5" />
-                  BLOQUEADO POR RISCO
-                </span>
-              )}
               {autoState === "STOPPED" && (
                 <span className="text-gray-500">ROBÔ PAUSADO</span>
               )}
@@ -325,31 +306,18 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
           <div className="bg-dark-900/80 border border-dark-700 p-3 rounded-lg">
             <span className="text-[10px] font-mono text-gray-400 block uppercase">SALVAGUARDAS:</span>
             <div className="font-mono font-bold text-[11px] mt-1 text-emerald-400 flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>ANTI-MARTINGALE</span>
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>OPERAÇÃO CONTÍNUA (SEM BLOQUEIO)</span>
             </div>
           </div>
         </div>
 
         {/* Ticker de Telemetria / Decisão Algorítmica em Tempo Real */}
-        <div className="mt-3 p-2.5 bg-dark-950 rounded border border-dark-700 font-mono text-[11px] flex items-center justify-between gap-2 overflow-hidden">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-cyan-400 font-bold shrink-0">&gt; TELEMETRIA:</span>
-            <span className={`truncate ${isBlocked ? "text-rose-400 font-bold" : "text-gray-300"}`}>
-              {autoTrader?.last_decision || "Aguardando inicialização do feed..."}
-            </span>
-          </div>
-          {isBlocked && (
-            <button
-              onClick={handleUnlockRisk}
-              disabled={isUnlocking}
-              className="shrink-0 px-2.5 py-1 bg-rose-500 hover:bg-rose-400 text-white font-bold rounded text-[10px] uppercase tracking-wider transition-all flex items-center gap-1 shadow cursor-pointer animate-pulse"
-              title="Desarma o Kill Switch e zera a contagem de perdas"
-            >
-              <RefreshCw className={`w-3 h-3 ${isUnlocking ? "animate-spin" : ""}`} />
-              <span>Desbloquear Risco</span>
-            </button>
-          )}
+        <div className="mt-3 p-2.5 bg-dark-950 rounded border border-dark-700 font-mono text-[11px] flex items-center gap-2 overflow-hidden">
+          <span className="text-cyan-400 font-bold shrink-0">&gt; TELEMETRIA:</span>
+          <span className="text-gray-300 truncate">
+            {autoTrader?.last_decision || "Aguardando inicialização do feed..."}
+          </span>
         </div>
       </div>
 

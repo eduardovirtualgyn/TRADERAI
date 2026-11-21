@@ -110,32 +110,24 @@ def test_auto_trader_toggle(test_setup):
     assert engine.state == "STOPPED"
 
 
-def test_auto_trader_respects_kill_switch(test_setup):
+def test_auto_trader_continuous_operation_without_risk_blocking(test_setup):
+    """Verifica que o robô não é bloqueado por contadores de risco."""
     engine = test_setup["engine"]
     risk_manager = test_setup["risk_manager"]
 
     engine.set_enabled(True)
-    risk_manager.set_kill_switch(True, reason="Teste de Emergência")
+    # Simula 5 derrotas consecutivas no gerenciador de risco
+    for _ in range(5):
+        risk_manager.record_trade_result(won=False, pnl_usd=-1.0, stake_used=1.0)
 
+    # O Kill Switch e Circuit Breaker não devem travar as operações
+    assert risk_manager.kill_switch_active is False
+    assert risk_manager.circuit_breaker.is_active() is False
+
+    # O robô permanece operacional e não entra em PAUSED_BY_RISK
     tick = TickData(epoch=1000, quote=1234.56, symbol="R_100", last_digit=6, is_even=True)
     engine.on_tick_received(tick)
-
-    assert engine.state == "PAUSED_BY_RISK"
-    assert "Kill Switch" in engine.last_decision
-
-
-def test_auto_trader_respects_circuit_breaker(test_setup):
-    engine = test_setup["engine"]
-    risk_manager = test_setup["risk_manager"]
-
-    engine.set_enabled(True)
-    risk_manager.circuit_breaker.trigger("3 derrotas consecutivas", duration_seconds=60)
-
-    tick = TickData(epoch=1000, quote=1234.56, symbol="R_100", last_digit=6, is_even=True)
-    engine.on_tick_received(tick)
-
-    assert engine.state == "PAUSED_BY_RISK"
-    assert "Circuit Breaker" in engine.last_decision
+    assert engine.state != "PAUSED_BY_RISK"
 
 
 def test_auto_trader_vetoes_random_walk(test_setup):

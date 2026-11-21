@@ -64,14 +64,6 @@ class ContractExecutor:
                 reason=f"Kill Switch ATIVO: {self.risk_manager.kill_switch_reason or 'Operações suspensas'}",
             )
 
-        if self.risk_manager.circuit_breaker.is_active():
-            rem = self.risk_manager.circuit_breaker.remaining_seconds()
-            return self._record_failure(
-                request=request,
-                status=ContractStatus.REJECTED_BY_RISK,
-                reason=f"Circuit Breaker em andamento ({rem:.1f}s restantes).",
-            )
-
         # 2. Etapa 1: Obtenção de Cotação Oficial no Livro da Deriv
         try:
             proposal = await self.deriv_client.get_proposal(

@@ -64,25 +64,21 @@ def test_anti_martingale_guard_blocks_stake_escalation(risk_manager: RiskManager
     assert decision_same.approved is True
 
 
-def test_consecutive_losses_limit_and_auto_kill_switch(risk_manager: RiskManager):
-    """Garante que atingir o teto de derrotas consecutivas dispara bloqueio e Kill Switch."""
+def test_consecutive_losses_continuous_operation(risk_manager: RiskManager):
+    """Garante que derrotas consecutivas não bloqueiam a operação contínua do robô."""
     assert risk_manager.consecutive_losses == 0
 
     # 3 derrotas consecutivas
-    risk_manager.record_trade_result(won=False, pnl_usd=-1.00, stake_used=1.00)
-    assert risk_manager.kill_switch_active is False
+    for _ in range(3):
+        risk_manager.record_trade_result(won=False, pnl_usd=-1.00, stake_used=1.00)
 
-    risk_manager.record_trade_result(won=False, pnl_usd=-1.00, stake_used=1.00)
-    assert risk_manager.kill_switch_active is False
-
-    risk_manager.record_trade_result(won=False, pnl_usd=-1.00, stake_used=1.00)
-    # Atingiu 3 derrotas: o Kill Switch deve ser acionado automaticamente
+    # Atingiu 3 derrotas: o Kill Switch NÃO deve ser acionado automaticamente (operação 100% contínua)
     assert risk_manager.consecutive_losses == 3
-    assert risk_manager.kill_switch_active is True
+    assert risk_manager.kill_switch_active is False
 
-    # Nova tentativa de trade deve ser sumariamente bloqueada
+    # Nova tentativa de trade continua sendo aprovada
     decision = risk_manager.evaluate_trade(stake=1.00, net_ev_ratio=0.05)
-    assert decision.approved is False
+    assert decision.approved is True, decision.reason
 
 
 def test_one_dollar_stake_survives_single_loss_on_small_demo():
@@ -101,7 +97,7 @@ def test_one_dollar_stake_survives_single_loss_on_small_demo():
 
 
 def test_kill_switch_disarm_resets_loss_streak_and_drawdown():
-    """Desarmar não pode deixar o robô preso nas 3 derrotas que armaram a trava."""
+    """Desarmar reseta métricas de perdas consecutivas e drawdown."""
     manager = RiskManager(
         max_stake_usd=5.00,
         max_stake_percent=0.05,
@@ -112,6 +108,8 @@ def test_kill_switch_disarm_resets_loss_streak_and_drawdown():
     for _ in range(3):
         manager.record_trade_result(won=False, pnl_usd=-1.00, stake_used=1.00)
 
+    # Armado manualmente para teste
+    manager.set_kill_switch(True, "Teste manual")
     assert manager.kill_switch_active is True
     assert manager.consecutive_losses == 3
     assert manager.daily_drawdown_usd == pytest.approx(3.00)
