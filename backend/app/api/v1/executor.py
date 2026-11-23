@@ -54,6 +54,14 @@ def list_active_contracts(
     return executor.get_active_contracts()
 
 
+@router.post("/reconcile", summary="Reconcilia contratos pendentes com a Deriv e limpa órfãos")
+async def reconcile_active_contracts(
+    executor: ContractExecutor = Depends(get_contract_executor),
+) -> dict:
+    """Consulta Deriv para liquidar contratos pendentes e limpar contratos órfãos antigos."""
+    return await executor.reconcile_active_contracts()
+
+
 @router.get("/history", summary="Retorna o histórico das últimas execuções de ordens")
 def get_execution_history(
     executor: ContractExecutor = Depends(get_contract_executor),

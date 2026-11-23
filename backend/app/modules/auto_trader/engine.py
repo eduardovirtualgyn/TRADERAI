@@ -323,13 +323,16 @@ class AutoTraderEngine:
             except Exception as poll_err:
                 logger.debug("Tentativa de consulta de contrato %s: %s", contract_id, poll_err)
 
-        # Contrato real sem resposta da Deriv: não inventar WIN/LOSS.
+        # Contrato real sem resposta da Deriv dentro do tempo:
+        # Descarta o contrato da lista de contratos ativos para não deixar pendência fantasma na UI
         message = (
-            f"ERRO: contrato #{contract_id} não foi liquidado pela Deriv em {timeout_seconds:.0f}s. "
-            "Nenhuma vitória ou derrota foi inventada. Novas ordens pausadas até a consulta funcionar."
+            f"AVISO: contrato #{contract_id} não retornou liquidação da Deriv em {timeout_seconds:.0f}s. "
+            "Descartando da lista de ativos para não poluir o radar com ordens órfãs."
         )
-        logger.error(message)
+        logger.warning(message)
         self.last_decision = message
+        if hasattr(self.executor, "discard_stale_contract"):
+            self.executor.discard_stale_contract(contract_id, reason="Timeout na consulta de liquidação Deriv")
         self.settlement_blocked = False
         self.state = "SEARCHING_EDGE"
         return None

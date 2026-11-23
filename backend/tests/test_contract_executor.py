@@ -263,3 +263,38 @@ def test_executor_api_routes(executor: ContractExecutor):
     # 5. Histórico
     hist = get_execution_history(executor=executor)
     assert len(hist) == 1
+
+
+def test_active_contracts_auto_purge_and_reconciliation(executor: ContractExecutor):
+    """Garante que contratos antigos são purgados e não poluem a lista de ordens ativas."""
+    import time
+
+    # Insere contrato ativo recente e contrato antigo órfão
+    now = time.time()
+    executor.active_contracts["recent_123"] = {
+        "contract_id": "recent_123",
+        "timestamp": now,
+        "stake": 1.0,
+        "payout": 1.95,
+        "symbol": "R_100",
+        "contract_type": "DIGITEVEN",
+    }
+    executor.active_contracts["stale_999"] = {
+        "contract_id": "stale_999",
+        "timestamp": now - 120.0,  # 2 minutos atrás
+        "stake": 1.0,
+        "payout": 1.95,
+        "symbol": "R_100",
+        "contract_type": "DIGITODD",
+    }
+
+    # Ao consultar os contratos ativos com limite de 30s, o órfão antigo deve ser purgado
+    active = executor.get_active_contracts(max_age_seconds=30.0)
+    assert len(active) == 1
+    assert active[0]["contract_id"] == "recent_123"
+    assert "stale_999" not in executor.active_contracts
+
+    # Teste de descarte explícito
+    discarded = executor.discard_stale_contract("recent_123")
+    assert discarded is not None
+    assert len(executor.active_contracts) == 0

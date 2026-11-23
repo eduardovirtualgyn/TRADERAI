@@ -134,6 +134,11 @@ export const api = {
       }
     ),
   getActiveContracts: () => fetchJson<any[]>("/executor/active-contracts"),
+  reconcileActiveContracts: () =>
+    fetchJson<{ reconciled_settled: number; purged_orphans: number; remaining_active: number }>(
+      "/executor/reconcile",
+      { method: "POST" }
+    ),
   settleContract: (contract_id: string, won: boolean, exit_digit?: number) =>
     fetchJson<ExecutionResult>("/executor/settle", {
       method: "POST",

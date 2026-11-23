@@ -36,6 +36,7 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
   const [activeContracts, setActiveContracts] = useState<any[]>([]);
   const [isTogglingAuto, setIsTogglingAuto] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
+  const [isReconciling, setIsReconciling] = useState(false);
   const [autoStake, setAutoStake] = useState<number>(autoTrader?.stake || 1.0);
   const [autoMinProb, setAutoMinProb] = useState<number>(autoTrader?.min_probability || 0.55);
   const [showAutoSettings, setShowAutoSettings] = useState(false);
@@ -55,6 +56,18 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
       setActiveContracts(contracts || []);
     } catch (err) {
       console.error("Erro ao carregar contratos ativos:", err);
+    }
+  };
+
+  const handleReconcile = async () => {
+    setIsReconciling(true);
+    try {
+      const res = await api.reconcileActiveContracts();
+      await loadActiveContracts();
+    } catch (err) {
+      console.error("Erro ao reconciliar contratos:", err);
+    } finally {
+      setIsReconciling(false);
     }
   };
 
@@ -332,13 +345,24 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
               Monitor de Ordens do Auto-Trader ({activeContracts.length} Ativas)
             </h2>
           </div>
-          <button
-            onClick={loadActiveContracts}
-            className="text-xs font-mono text-gray-400 hover:text-cyan-400 flex items-center gap-1 transition-colors"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Atualizar</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleReconcile}
+              disabled={isReconciling}
+              className="text-xs font-mono text-cyan-400 hover:text-cyan-300 flex items-center gap-1.5 transition-colors px-2.5 py-1 rounded bg-dark-900 border border-dark-600 hover:border-cyan-500 cursor-pointer"
+              title="Consultar Deriv para liquidar ou limpar ordens órfãs/antigas"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isReconciling ? "animate-spin" : ""}`} />
+              <span>{isReconciling ? "Reconciliando..." : "Reconciliar Ordens"}</span>
+            </button>
+            <button
+              onClick={loadActiveContracts}
+              className="text-xs font-mono text-gray-400 hover:text-cyan-400 flex items-center gap-1 transition-colors px-2 py-1 rounded bg-dark-900 border border-dark-600 hover:border-dark-500 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Atualizar</span>
+            </button>
+          </div>
         </div>
 
         {/* Monitor Table / Status */}

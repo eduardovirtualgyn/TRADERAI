@@ -119,13 +119,13 @@ class ContractExecutor:
                 payout=payout,
             )
 
-        if request.wilson_lower_bound <= p_be and request.estimated_probability < (p_be + 0.02):
+        if request.wilson_lower_bound <= p_be:
             return self._record_failure(
                 request=request,
                 status=ContractStatus.REJECTED_BY_MATH,
                 reason=(
                     f"Limite inferior de Wilson ({request.wilson_lower_bound:.2%}) "
-                    f"não supera a probabilidade de equilíbrio ({p_be:.2%}) sem margem de segurança suficiente."
+                    f"não supera a probabilidade de equilíbrio ({p_be:.2%})."
                 ),
                 proposal_id=proposal.proposal_id,
                 payout=payout,
@@ -164,8 +164,9 @@ class ContractExecutor:
             )
 
         # Sucesso na submissão
+        cid_str = str(buy_result.contract_id)
         contract_record = {
-            "contract_id": buy_result.contract_id,
+            "contract_id": cid_str,
             "proposal_id": proposal.proposal_id,
             "symbol": request.symbol,
             "contract_type": request.contract_type,
@@ -174,7 +175,7 @@ class ContractExecutor:
             "strategy_name": request.strategy_name,
             "timestamp": time.time(),
         }
-        self.active_contracts[buy_result.contract_id] = contract_record
+        self.active_contracts[cid_str] = contract_record
 
         exec_res = ExecutionResult(
             success=True,
@@ -214,6 +215,8 @@ class ContractExecutor:
         """Processa a finalização oficial do contrato e atualiza os contadores de risco."""
         cid = str(contract_id)
         contract = self.active_contracts.pop(cid, None)
+        if not contract and cid.isdigit():
+            contract = self.active_contracts.pop(int(cid), None)
         if not contract:
             raise KeyError(f"Contrato ativo ID {cid} não encontrado no executor.")
 
@@ -282,9 +285,74 @@ class ContractExecutor:
             "message": f"Sistema paralisado com sucesso. {aborted_count} contratos monitorados.",
         }
 
-    def get_active_contracts(self) -> List[dict]:
-        """Retorna os contratos em andamento."""
-        return list(self.active_contracts.values())
+    def discard_stale_contract(self, contract_id: str | int, reason: str = "Timeout na Deriv") -> Optional[dict]:
+        """Remove contrato órfão ou expirado da lista de contratos ativos."""
+        cid = str(contract_id)
+        contract = self.active_contracts.pop(cid, None)
+        if not contract and cid.isdigit():
+            contract = self.active_contracts.pop(int(cid), None)
+        if contract:
+            logger.warning("Contrato #%s descartado da lista ativa: %s", cid, reason)
+        return contract
+
+    async def reconcile_active_contracts(self, max_age_seconds: float = 30.0) -> dict:
+        """Verifica na Deriv todos os contratos ativos antigos e liquida ou purga os órfãos."""
+        now = time.time()
+        settled_count = 0
+        purged_count = 0
+
+        keys_to_check = list(self.active_contracts.keys())
+        for cid in keys_to_check:
+            contract = self.active_contracts.get(cid)
+            if not contract:
+                continue
+            age = now - contract.get("timestamp", now)
+            # Para contratos com mais de 5 segundos, consulta Deriv
+            if age > 5.0:
+                try:
+                    open_info = await self.deriv_client.get_open_contract(cid)
+                    if open_info:
+                        status = open_info.get("status")
+                        is_sold = open_info.get("is_sold") == 1
+                        profit = float(open_info.get("profit", 0.0))
+                        if is_sold or status in ("won", "lost"):
+                            won = (status == "won") or (profit > 0)
+                            exit_tick = open_info.get("exit_tick_display_value") or open_info.get("exit_tick")
+                            exit_digit = int(str(exit_tick)[-1]) if exit_tick is not None else None
+                            self.settle_contract(cid, won=won, exit_digit=exit_digit)
+                            settled_count += 1
+                            continue
+                except Exception as exc:
+                    logger.debug("Tentativa de reconciliação para contrato %s falhou: %s", cid, exc)
+
+                # Se tem mais de max_age_seconds e a Deriv não tem registro aberto
+                if age > max_age_seconds:
+                    self.discard_stale_contract(cid, reason=f"Idade ({age:.1f}s) excedeu limite sem resposta aberta da Deriv")
+                    purged_count += 1
+
+        return {
+            "reconciled_settled": settled_count,
+            "purged_orphans": purged_count,
+            "remaining_active": len(self.active_contracts),
+        }
+
+    def get_active_contracts(self, max_age_seconds: float = 30.0) -> List[dict]:
+        """Retorna os contratos genuinamente em andamento, purgando órfãos que excederam o tempo limite."""
+        now = time.time()
+        stale_keys = []
+        active = []
+        for cid, c in list(self.active_contracts.items()):
+            age = now - c.get("timestamp", now)
+            if age > max_age_seconds:
+                stale_keys.append(cid)
+            else:
+                active.append(c)
+
+        for cid in stale_keys:
+            self.active_contracts.pop(cid, None)
+            logger.info("Contrato órfão expirado #%s removido de active_contracts (idade: %.1fs)", cid, max_age_seconds)
+
+        return active
 
     def get_history(self) -> List[ExecutionResult]:
         """Retorna o histórico de execuções."""
