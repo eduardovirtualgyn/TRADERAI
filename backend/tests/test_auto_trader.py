@@ -315,3 +315,50 @@ def test_symbol_mismatch_warns_and_resubscribes(test_setup):
     assert "R_50" in engine.last_decision
     assert "R_100" in engine.last_decision
     assert engine.total_trades == 0
+
+
+def test_auto_trader_take_profit_pauses_robot(test_setup):
+    """Garante que atingir a meta de lucro (Take Profit) pausa o robô e preserva os ganhos."""
+    engine = test_setup["engine"]
+    engine.config.enabled = True
+    engine.config.take_profit_usd = 5.0
+    engine.session_pnl = 4.50
+
+    # Simula liquidação de trade vencedor que faz PnL passar da meta de 5.0
+    winning_result = ExecutionResult(
+        success=True,
+        status=ContractStatus.WON,
+        symbol="R_100",
+        contract_type="DIGITEVEN",
+        stake=1.0,
+        payout=1.95,
+        net_pnl=0.95,
+        contract_id="TP_TEST_1",
+    )
+
+    async def fake_wait(*args, **kwargs):
+        return winning_result
+
+    engine._wait_settlement = fake_wait
+    engine.executor.execute_order = AsyncMock(return_value=ExecutionResult(
+        success=True,
+        status=ContractStatus.BUY_SUBMITTED,
+        symbol="R_100",
+        contract_type="DIGITEVEN",
+        stake=1.0,
+        payout=1.95,
+        net_pnl=0.0,
+        contract_id="TP_TEST_1",
+    ))
+
+    # Executa o ciclo de liquidação
+    coro = engine._execute_and_settle(MagicMock(direction=SignalDirection.EVEN, confidence_lower_bound=0.53))
+    try:
+        coro.send(None)
+    except StopIteration:
+        pass
+
+    assert engine.config.enabled is False
+    assert engine.state == "STOPPED"
+    assert "META DE LUCRO ATINGIDA" in engine.last_decision
+    assert engine.session_pnl >= 5.0

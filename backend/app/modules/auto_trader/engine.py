@@ -117,6 +117,8 @@ class AutoTraderEngine:
             stake=self.config.stake,
             min_probability=self.config.min_probability,
             cooldown_seconds=self.config.cooldown_seconds,
+            take_profit_usd=self.config.take_profit_usd,
+            stop_loss_usd=self.config.stop_loss_usd,
             last_decision=self.last_decision,
             last_action_timestamp=self.last_action_timestamp,
             total_trades=self.total_trades,
@@ -269,6 +271,29 @@ class AutoTraderEngine:
                     self.last_decision = f"{label}📉 DERROTA no contrato #{cid}. PnL: -US$ {abs(settled.net_pnl):.2f}"
                 self.session_pnl += settled.net_pnl
                 logger.info("🏁 [AUTO-TRADER] %s | PnL Sessão: US$ %.2f", self.last_decision, self.session_pnl)
+
+                # 🏆 Trava de Meta de Lucro (Take Profit de Sessão)
+                if self.config.take_profit_usd and self.session_pnl >= self.config.take_profit_usd:
+                    self.config.enabled = False
+                    self.state = "STOPPED"
+                    self.last_decision = (
+                        f"🏆 META DE LUCRO ATINGIDA! PnL Sessão: +US$ {self.session_pnl:.2f} "
+                        f"(Meta: US$ {self.config.take_profit_usd:.2f}). Robô pausado para garantir lucro no bolso."
+                    )
+                    logger.info("🎯 [AUTO-TRADER] %s", self.last_decision)
+                    return
+
+                # 🛑 Trava de Stop Loss de Sessão
+                if self.config.stop_loss_usd and self.session_pnl <= -abs(self.config.stop_loss_usd):
+                    self.config.enabled = False
+                    self.state = "STOPPED"
+                    self.last_decision = (
+                        f"🛑 STOP LOSS DE SESSÃO ATINGIDO: PnL: -US$ {abs(self.session_pnl):.2f} "
+                        f"(Limite: US$ {abs(self.config.stop_loss_usd):.2f}). Robô pausado para proteção."
+                    )
+                    logger.warning("🛑 [AUTO-TRADER] %s", self.last_decision)
+                    return
+
                 if is_loss:
                     # Aplica resfriamento pós-perda de 10s para aguardar quebra de clusters adversos
                     self.last_action_timestamp = time.time() + 10.0

@@ -72,3 +72,6 @@ yarn-error.log*
 
 # Docker
 *.local
+
+# External Reference Bots
+Deriv-Trading-Bot-main/

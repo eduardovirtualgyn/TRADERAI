@@ -156,6 +156,8 @@ export interface AutoTraderConfig {
   min_probability: number;
   min_wilson_lower_bound: number;
   cooldown_seconds: number;
+  take_profit_usd?: number | null;
+  stop_loss_usd?: number | null;
 }
 
 export interface AutoTraderStatus {
@@ -165,6 +167,8 @@ export interface AutoTraderStatus {
   stake: number;
   min_probability: number;
   cooldown_seconds: number;
+  take_profit_usd?: number | null;
+  stop_loss_usd?: number | null;
   last_decision: string;
   last_action_timestamp: number | null;
   total_trades: number;

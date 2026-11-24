@@ -70,14 +70,16 @@ class ModelEnsemble:
         runs_brier = max(0.10, 0.25 - (abs(stats.runs_test.z_score) * 0.02))
         brier_scores["runs_test"] = runs_brier
 
-        # 3. Estimador de Assimetria e Frequência Recente (Janela de 25 ticks)
+        # 3. Estimador de Assimetria Rápida (Micro-Janela de 20 ticks - padrão deriv bots)
         if len(ticks) >= 15:
-            recent_slice = ticks[-25:]
-            recent_even_ratio = sum(1 for t in recent_slice if t.is_even) / float(len(recent_slice))
-            predictions_even["recent_window"] = recent_even_ratio
-            brier_scores["recent_window"] = max(0.08, 0.25 - abs(recent_even_ratio - 0.50))
+            micro_slice = ticks[-20:]
+            even_cnt = sum(1 for t in micro_slice if t.is_even)
+            micro_even_ratio = even_cnt / float(len(micro_slice))
+            predictions_even["micro_window_20t"] = micro_even_ratio
+            imbalance = abs(micro_even_ratio - 0.50)
+            brier_scores["micro_window_20t"] = max(0.05, 0.25 - (imbalance * 1.5))
 
-        # 4. Estimador de Streaks de Paridade (Reversão à Média após sequência)
+        # 4. Estimador de Streaks Adaptativo ao Regime (Runs Test Z-Score: Momentum vs Reversão)
         if ticks:
             last_even = ticks[-1].is_even
             curr_streak = 0
@@ -86,12 +88,27 @@ class ModelEnsemble:
                     curr_streak += 1
                 else:
                     break
+
             if curr_streak >= 3:
-                # Com streak >= 3, há probabilidade estatística de reversão à média
-                p_revert = min(0.65, 0.51 + ((curr_streak - 2) * 0.04))
-                streak_p_even = (1.0 - p_revert) if last_even else p_revert
-                predictions_even["streak_reversion"] = streak_p_even
-                brier_scores["streak_reversion"] = max(0.06, 0.25 - (curr_streak * 0.03))
+                z = stats.runs_test.z_score
+                # Se Z < -1.5 (Agrupamento/Clusters): streak tende a continuar (Momentum)
+                if z < -1.5:
+                    p_follow = min(0.68, 0.52 + ((curr_streak - 2) * 0.04))
+                    streak_p_even = p_follow if last_even else (1.0 - p_follow)
+                    predictions_even["streak_regime_adaptive"] = streak_p_even
+                    brier_scores["streak_regime_adaptive"] = max(0.04, 0.25 - (curr_streak * 0.03))
+                # Se Z > 1.5 (Alta alternância): streak tende a romper (Reversão à Média)
+                elif z > 1.5:
+                    p_revert = min(0.68, 0.53 + ((curr_streak - 2) * 0.05))
+                    streak_p_even = (1.0 - p_revert) if last_even else p_revert
+                    predictions_even["streak_regime_adaptive"] = streak_p_even
+                    brier_scores["streak_regime_adaptive"] = max(0.04, 0.25 - (curr_streak * 0.03))
+                # Mercado independente: reversão moderada
+                else:
+                    p_revert = min(0.60, 0.51 + ((curr_streak - 2) * 0.02))
+                    streak_p_even = (1.0 - p_revert) if last_even else p_revert
+                    predictions_even["streak_regime_adaptive"] = streak_p_even
+                    brier_scores["streak_regime_adaptive"] = max(0.08, 0.25 - (curr_streak * 0.02))
 
         # 5. Estimadores de Machine Learning (se treinados e calibrados)
         if self.ai_models and len(ticks) >= 15:

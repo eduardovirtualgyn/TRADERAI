@@ -39,6 +39,8 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
   const [isReconciling, setIsReconciling] = useState(false);
   const [autoStake, setAutoStake] = useState<number>(autoTrader?.stake || 1.0);
   const [autoMinProb, setAutoMinProb] = useState<number>(autoTrader?.min_probability || 0.55);
+  const [autoTakeProfit, setAutoTakeProfit] = useState<number>(autoTrader?.take_profit_usd || 10.0);
+  const [autoStopLoss, setAutoStopLoss] = useState<number>(autoTrader?.stop_loss_usd || 25.0);
   const [showAutoSettings, setShowAutoSettings] = useState(false);
 
   // Sincroniza stake e probabilidade caso o autoTrader atualize via polling
@@ -46,8 +48,14 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
     if (autoTrader) {
       setAutoStake(autoTrader.stake);
       setAutoMinProb(autoTrader.min_probability);
+      if (autoTrader.take_profit_usd !== undefined && autoTrader.take_profit_usd !== null) {
+        setAutoTakeProfit(autoTrader.take_profit_usd);
+      }
+      if (autoTrader.stop_loss_usd !== undefined && autoTrader.stop_loss_usd !== null) {
+        setAutoStopLoss(autoTrader.stop_loss_usd);
+      }
     }
-  }, [autoTrader?.stake, autoTrader?.min_probability]);
+  }, [autoTrader?.stake, autoTrader?.min_probability, autoTrader?.take_profit_usd, autoTrader?.stop_loss_usd]);
 
   // Carrega contratos ativos em andamento no motor
   const loadActiveContracts = async () => {
@@ -108,6 +116,8 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
         symbol: selectedSymbol,
         stake: autoStake,
         min_probability: autoMinProb,
+        take_profit_usd: autoTakeProfit,
+        stop_loss_usd: autoStopLoss,
       });
       alert("Configurações do Auto-Trader salvas com sucesso!");
       setShowAutoSettings(false);
@@ -219,7 +229,7 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
 
         {/* Modal/Accordion de Configurações do Auto-Trader */}
         {showAutoSettings && (
-          <div className="mt-4 p-4 bg-dark-900 rounded-lg border border-cyan-500/30 text-xs font-mono grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="mt-4 p-4 bg-dark-900 rounded-lg border border-cyan-500/30 text-xs font-mono grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div>
               <label className="text-gray-400 block mb-1">STAKE AUTOMÁTICA (USD):</label>
               <input
@@ -231,7 +241,7 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
                 onChange={(e) => setAutoStake(parseFloat(e.target.value) || 1.0)}
                 className="w-full bg-dark-800 border border-dark-600 rounded px-3 py-1.5 text-white font-bold focus:border-cyan-400 focus:outline-none"
               />
-              <span className="text-[10px] text-gray-500">Máx: $5.00 (Salvaguarda estrita Anti-Martingale)</span>
+              <span className="text-[10px] text-gray-500">Máx: $5.00 (Anti-Martingale)</span>
             </div>
             <div>
               <label className="text-gray-400 block mb-1">PROBABILIDADE MÍNIMA (%):</label>
@@ -244,7 +254,33 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
                 onChange={(e) => setAutoMinProb((parseFloat(e.target.value) || 55) / 100)}
                 className="w-full bg-dark-800 border border-dark-600 rounded px-3 py-1.5 text-white font-bold focus:border-cyan-400 focus:outline-none"
               />
-              <span className="text-[10px] text-gray-500">Recomendado: 55% a 65% (Break-even real Deriv: 52.1%)</span>
+              <span className="text-[10px] text-gray-500">Recomendado: 55% a 65%</span>
+            </div>
+            <div>
+              <label className="text-emerald-400 block mb-1">META DE LUCRO (TAKE PROFIT $):</label>
+              <input
+                type="number"
+                min="1.00"
+                max="500.00"
+                step="1.00"
+                value={autoTakeProfit}
+                onChange={(e) => setAutoTakeProfit(parseFloat(e.target.value) || 10.0)}
+                className="w-full bg-dark-800 border border-emerald-500/40 rounded px-3 py-1.5 text-emerald-300 font-bold focus:border-emerald-400 focus:outline-none"
+              />
+              <span className="text-[10px] text-gray-500">Pausa ao atingir o lucro alvo</span>
+            </div>
+            <div>
+              <label className="text-rose-400 block mb-1">STOP LOSS DA SESSÃO ($):</label>
+              <input
+                type="number"
+                min="1.00"
+                max="500.00"
+                step="1.00"
+                value={autoStopLoss}
+                onChange={(e) => setAutoStopLoss(parseFloat(e.target.value) || 25.0)}
+                className="w-full bg-dark-800 border border-rose-500/40 rounded px-3 py-1.5 text-rose-300 font-bold focus:border-rose-400 focus:outline-none"
+              />
+              <span className="text-[10px] text-gray-500">Pausa para proteger capital</span>
             </div>
             <div className="flex items-end">
               <button
@@ -304,7 +340,12 @@ export const ContractExecutionPanel: React.FC<ContractExecutionPanelProps> = ({
 
           {/* Card 3: PnL da Sessão */}
           <div className="bg-dark-900/80 border border-dark-700 p-3 rounded-lg">
-            <span className="text-[10px] font-mono text-gray-400 block uppercase">LUCRO SESSÃO (AUTO):</span>
+            <div className="flex justify-between items-center">
+              <span className="text-[10px] font-mono text-gray-400 uppercase">LUCRO SESSÃO:</span>
+              <span className="text-[10px] font-mono text-cyan-400">
+                Meta: +${autoTrader?.take_profit_usd ?? 10}
+              </span>
+            </div>
             <div
               className={`font-mono font-bold text-xs mt-1 ${
                 sessionPnl >= 0 ? "text-emerald-400" : "text-rose-400"

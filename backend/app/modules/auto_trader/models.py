@@ -18,6 +18,16 @@ class AutoTraderConfig(BaseModel):
     min_probability: float = Field(default=0.55, ge=0.50, le=0.90, description="Probabilidade mínima calculada")
     min_wilson_lower_bound: float = Field(default=0.51, ge=0.50, le=0.85, description="Limite inferior de Wilson mínimo")
     cooldown_seconds: float = Field(default=2.0, ge=1.0, le=60.0, description="Intervalo mínimo entre trades em segundos")
+    take_profit_usd: Optional[float] = Field(
+        default=10.0,
+        ge=1.0,
+        description="Meta de lucro da sessão em USD (Take Profit). Ao atingir, o robô pausa para garantir o ganho.",
+    )
+    stop_loss_usd: Optional[float] = Field(
+        default=25.0,
+        ge=1.0,
+        description="Limite máximo de perda acumulada na sessão em USD (Stop Loss). Ao atingir, o robô pausa.",
+    )
 
 
 class AutoTraderTogglePayload(BaseModel):
@@ -37,6 +47,8 @@ class AutoTraderStatusResponse(BaseModel):
     stake: float
     min_probability: float
     cooldown_seconds: float
+    take_profit_usd: Optional[float] = 10.0
+    stop_loss_usd: Optional[float] = 25.0
     last_decision: str
     last_action_timestamp: Optional[float] = None
     total_trades: int = 0
